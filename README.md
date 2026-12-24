@@ -34,6 +34,12 @@ but durable Host storage and cross-device sync are not implemented:
   a folder — eight swatches, the theme colour, or a custom value — and change it
   any time from *Rename meta folder*; change a workspace row's colour from its
   own menu, or pick *Auto (by name)* to go back to the derived colour.
+- **Session markers**: with dozens of sessions per workspace there is no way to
+  spot the ones you keep coming back to. From the session row menu, give a
+  session a **colour dot**, **pin it to the top of its group**, or tag it with
+  one of a fixed 16-emoji palette (📌 🔴 🟠 🟢 🔵 🟣 ⭐ 🔥 ⚠️ ✅ 🎯 💡 🧪 📝 🚀 🧩).
+  Pinned sessions sort first everywhere a session list is shown, including
+  search results; everything else keeps its usual order.
 - **View options** (the shipped menu, preserved): group by **Workspace** /
   **Flat**, order by **Manual** / **Updated**. Manual order honours the order
   already stored by the shipped browser (`dsh.workspace.view.v5`).
