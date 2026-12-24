@@ -43,7 +43,9 @@ an addition to the toolbar, not a replacement.
 
 ## Requirements
 
-- DeepSeek Harness `>= 0.1.5-rc.1` on the `web` profile.
+- DeepSeek Harness `>= 0.1.5-rc.1` on the `web` profile. Sessions open through
+  `uiWorkspace.openSession` on DSH 0.2.2 and newer; older releases use the
+  `sessions.open` fallback.
 - The shipped `@deepseek-ai/dsh-client-ui-sidebar` and
   `@deepseek-ai/dsh-client-ui-workspace` client packages (the seat it shadows).
 - Node `^22.19.0 || >=24.0.0` to build the browser half.
@@ -118,6 +120,9 @@ Browse the [DeepSeek Harness Plugins collection](https://github.com/ManoloRemidd
 - `@deepseek-ai/dsh-client-ui-sidebar` — owner share `{ wide, expandSidebar }`.
 - `@deepseek-ai/dsh-api-workspace-controller` / `dsh-api-session-controller` —
   workspace and session service methods and snapshot shapes.
+- DSH 0.2.2 (`web` profile) — `sessions.open` is gone there; session rows open via
+  `uiWorkspace.openSession`, verified by clicking history sessions and the
+  new-session button after install.
 - DSH physical move boundary: the remaining work for true physical moves requires an
   upstream DSH workspace/session migration API or a dedicated Host capability that atomically
   updates the filesystem, workspace registry, and session metadata.
