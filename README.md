@@ -26,10 +26,14 @@ but durable Host storage and cross-device sync are not implemented:
   DSH provides a workspace/session migration API or a dedicated atomic Host capability.
 - **Row menu**: `→ <meta folder>` to file, `Remove from meta folder` to unfile,
   plus rename / move up / move down, and delete workspace.
-- **Per-folder colour**: pick it when you create the folder — an eight-swatch
-  palette, the theme colour, or a custom colour — and change it any time from
-  *Rename meta folder*. The colour tints the folder glyph, its label, and the
-  drop-target outline.
+- **Two-level colour, automatic by default**: once you have more than a handful
+  of folders every row looks the same. Meta folders now get a stable colour
+  derived from their name (no two folders share a shade by accident) and a 3px
+  left colour bar; workspace rows are tinted from their label with **no** bar,
+  so the two levels read differently at a glance. Pick a colour when you create
+  a folder — eight swatches, the theme colour, or a custom value — and change it
+  any time from *Rename meta folder*; change a workspace row's colour from its
+  own menu, or pick *Auto (by name)* to go back to the derived colour.
 - **View options** (the shipped menu, preserved): group by **Workspace** /
   **Flat**, order by **Manual** / **Updated**. Manual order honours the order
   already stored by the shipped browser (`dsh.workspace.view.v5`).
