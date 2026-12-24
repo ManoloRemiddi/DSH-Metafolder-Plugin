@@ -66,6 +66,7 @@ return {
         colorLabel: 'Colour', colorAria: 'Use colour {color}', colorDefault: 'Theme colour', colorCustom: 'Custom colour',
         changeColour: 'Change colour', colourAuto: 'Auto (by name)', workspaceColour: 'Workspace colour',
         sessionColour: 'Session colour', pin: 'Pin', unpin: 'Unpin', emojiMarker: 'Emoji marker', emojiNone: 'None',
+        dragReorder: 'Drag to reorder',
         apply: 'Apply',
         newWorkspaceHere: 'New workspace in this meta folder',
         newWorkspaceTitle: 'New workspace',
@@ -91,6 +92,7 @@ return {
         colorLabel: '颜色', colorAria: '使用颜色 {color}', colorDefault: '主题色', colorCustom: '自定义颜色',
         changeColour: '更改颜色', colourAuto: '自动（按名称）', workspaceColour: '工作区颜色',
         sessionColour: '会话颜色', pin: '置顶', unpin: '取消置顶', emojiMarker: 'emoji 标记', emojiNone: '无',
+        dragReorder: '拖拽排序',
         apply: '应用',
         newWorkspaceHere: '在此分组中新建工作区',
         newWorkspaceTitle: '新建工作区',
@@ -119,7 +121,7 @@ return {
     }
 
     // ---------- persistence (localStorage; same mechanism the shipped store uses) ----------
-    function blankDoc() { return { v: 2, groups: [], assignment: {}, sessionAssignment: {}, metaCollapsed: {}, expanded: {}, workspaceMeta: {}, sessionMeta: {}, groupBy: 'workspace', orderBy: 'manual' } }
+    function blankDoc() { return { v: 2, groups: [], assignment: {}, sessionAssignment: {}, metaCollapsed: {}, expanded: {}, workspaceMeta: {}, sessionMeta: {}, sessionOrder: {}, groupBy: 'workspace', orderBy: 'manual' } }
     function asObj(x) { return x !== null && typeof x === 'object' ? x : {} }
     function readDoc() {
       try {
@@ -157,6 +159,17 @@ return {
               }
               return sm
             })(),
+            sessionOrder: (() => {
+              const so = {}
+              for (const k in asObj(raw.sessionOrder)) {
+                const arr = raw.sessionOrder[k]
+                if (!Array.isArray(arr)) continue
+                const ids = []
+                for (const id of arr) if (typeof id === 'string' && ids.indexOf(id) === -1) ids.push(id)
+                if (ids.length > 0) so[k] = ids
+              }
+              return so
+             })(),
             groupBy: raw.groupBy === 'flat' ? 'flat' : 'workspace',
             orderBy: raw.orderBy === 'updated' ? 'updated' : 'manual',
           }
@@ -222,6 +235,9 @@ return {
       '.wsg-dot-done{background:var(--dsw-alias-state-success-primary);}',
       '.wsg-emoji{margin-left:4px;font-size:11px;flex:0 0 auto;}',
       '.wsg-pin{margin-right:2px;font-size:11px;flex:0 0 auto;}',
+      // 1px insertion line for session drag-reorder (no layout shift).
+      '.wsg-drop-before{box-shadow:inset 0 1px 0 var(--dsw-alias-brand-primary);}',
+      '.wsg-drop-after{box-shadow:inset 0 -1px 0 var(--dsw-alias-brand-primary);}',
       '@keyframes wsg-pulse{50%{opacity:.3}}',
       '.wsg-acts{flex:0 0 auto;display:inline-flex;gap:2px;opacity:0;pointer-events:none;}',
       '.wsg-row:hover .wsg-acts,.wsg-row:focus-within .wsg-acts,.wsg-row.wsg-open .wsg-acts{opacity:1;pointer-events:auto;}',
@@ -335,22 +351,30 @@ return {
       if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt
       return a.id < b.id ? -1 : 1
     }
-    // Central comparator for session ordering: pinned sessions float to the
-    // top; everything else keeps whatever order the caller already produced
-    // (Array#sort is stable, so returning 0 preserves it). Deliberately
-    // independent of the caller's own sort (manual order, recency, relevance).
-    // TODO(feature 3): give sessionOrder (custom user ordering) precedence
-    // between the pin check and the fallback, without changing call sites.
-    function compareSessions(doc, a, b) {
-      const pa = asObj(doc.sessionMeta)[a.id] !== undefined && asObj(doc.sessionMeta)[a.id].pinned === true
-      const pb = asObj(doc.sessionMeta)[b.id] !== undefined && asObj(doc.sessionMeta)[b.id].pinned === true
+    // Central comparator for session ordering. Priority: (1) pinned sessions
+    // float to the top; (2) within the same pin state, sessions present in the
+    // group's custom sessionOrder list sort by their index; (3) everything
+    // else keeps whatever order the caller already produced (Array#sort is
+    // stable, so returning 0 preserves it). `orderIds` is the group's custom
+    // order; callers without a group (e.g. search) pass nothing.
+    function compareSessions(doc, a, b, orderIds) {
+      const sm = asObj(doc.sessionMeta)
+      const pa = sm[a.id] !== undefined && sm[a.id].pinned === true
+      const pb = sm[b.id] !== undefined && sm[b.id].pinned === true
       if (pa !== pb) return pa ? -1 : 1
+      if (Array.isArray(orderIds)) {
+        const ia = orderIds.indexOf(a.id); const ib = orderIds.indexOf(b.id)
+        if (ia !== -1 && ib !== -1 && ia !== ib) return ia < ib ? -1 : 1
+        if (ia !== -1 && ib === -1) return -1
+        if (ia === -1 && ib !== -1) return 1
+      }
       return 0
     }
-    // Stable "pinned first" pass over an already-ordered list; used by every
-    // session list renderer so pinning behaves identically everywhere.
-    function pinFirst(doc, list) {
-      return list.slice().sort((a, b) => compareSessions(doc, a, b))
+    // Stable "pinned first, then custom order" pass over an already-ordered
+    // list; used by every session list renderer so ordering rules are
+    // identical everywhere.
+    function pinFirst(doc, list, orderIds) {
+      return list.slice().sort((a, b) => compareSessions(doc, a, b, orderIds))
     }
     function relativeTime(updatedAt, now) {
       const MIN = 6e4; const HOUR = 36e5; const DAY = 864e5
@@ -629,7 +653,7 @@ return {
     }
 
     function SessionRow(props) {
-      const node = props.node; const api = props.api; const t = api.t
+      const node = props.node; const api = props.api; const t = api.t; const groupKey = props.groupKey
       const selected = node.id === api.current
       const st = statusView(node, t)
       const [menuOpen, setMenuOpen] = useState(false)
@@ -637,9 +661,40 @@ return {
       // Per-session markers from doc.sessionMeta: explicit colour dot, pin
       // icon at the row start, emoji after the title. All render-time.
       const sm = api.doc.sessionMeta !== undefined ? api.doc.sessionMeta[node.id] : undefined
+      // HTML5 drag for in-group reorder. Only rows in the same group are
+      // valid drop targets; the line edge is decided by the pointer half-way
+      // across the row, then clamped to the pinned boundary on drop so the
+      // insertion line matches the final sort result.
+      const reorder = api.reorder
+      const dragging = reorder !== undefined && reorder !== null && reorder.sid === node.id
+      const lineBefore = reorder !== undefined && reorder !== null && reorder.overSid === node.id && reorder.edge === 'before'
+      const lineAfter = reorder !== undefined && reorder !== null && reorder.overSid === node.id && reorder.edge === 'after'
+      function reorderEdge(e) {
+        const r = e.currentTarget.getBoundingClientRect()
+        return e.clientY - r.top < r.height / 2 ? 'before' : 'after'
+      }
       return h('div', {
-        className: 'wsg-row' + (selected ? ' wsg-sel' : '') + (menuOpen ? ' wsg-open' : ''),
+        className: 'wsg-row' + (selected ? ' wsg-sel' : '') + (menuOpen ? ' wsg-open' : '') + (dragging ? ' wsg-dragging' : '') + (lineBefore ? ' wsg-drop-before' : '') + (lineAfter ? ' wsg-drop-after' : ''),
         style: { paddingLeft: 0 }, role: 'treeitem', 'aria-selected': selected,
+        draggable: node.blank !== true,
+        onDragStart: node.blank !== true ? (e) => {
+          // Cancel any pending pointer drag so the two gestures do not fight.
+          api.cancelPointerDrag()
+          try { e.dataTransfer.setData('text/plain', node.id); e.dataTransfer.effectAllowed = 'move' } catch (e2) { /* older engines */ }
+          api.beginSessionReorder(node.id, groupKey)
+        } : undefined,
+        onDragOver: (e) => {
+          if (reorder === undefined || reorder === null || reorder.groupKey !== groupKey || reorder.sid === node.id) return
+          e.preventDefault()
+          api.overSessionReorder(node.id, reorderEdge(e))
+        },
+        onDrop: (e) => {
+          if (reorder === undefined || reorder === null || reorder.groupKey !== groupKey || reorder.sid === node.id) return
+          e.preventDefault()
+          api.dropSessionReorder(node.id, reorderEdge(e))
+        },
+        onDragEnd: () => { api.cancelSessionReorder() },
+        'aria-roledescription': node.blank !== true ? tm('dragReorder') : undefined,
         onMouseDown: (e) => { api.beginDrag('session', node.id, title, e) },
         onClick: () => api.openSession(node.id), title,
       },
@@ -717,7 +772,7 @@ return {
               type: 'button', className: 'wsg-btn', 'aria-label': t('actions.newSession.aria', { name: g.label }), title: t('actions.newSession.aria', { name: g.label }),
               onClick: (e) => { e.stopPropagation(); api.newSession(g.key, g.workspaceId) },
             }, icoPlus(15)) : null)),
-        expanded === true ? h('div', { style: { paddingLeft: 0 } }, shown.map((n) => h(SessionRow, { key: n.id, node: n, api: api }))) : null,
+        expanded === true ? h('div', { style: { paddingLeft: 0 } }, shown.map((n) => h(SessionRow, { key: n.id, node: n, api: api, groupKey: g.key }))) : null,
         hiddenCount > 0 ? h('button', {
           type: 'button', className: 'wsg-more', style: { marginLeft: depth + 22 },
           onClick: () => api.setShowAll(g.key, true),
@@ -845,6 +900,8 @@ return {
       const [dragSid, setDragSid] = useState(undefined)
       const [overMeta, setOverMeta] = useState(undefined)
       const [overList, setOverList] = useState(false)
+      // HTML5 drag-reorder state: { sid, groupKey, overSid?, edge? }.
+      const [reorderState, setReorderState] = useState(null)
       const dragRef = React.useRef(null)
       const ghostRef = React.useRef(null)
       const suppressRef = React.useRef(0)
@@ -915,6 +972,9 @@ return {
       }
 
       function nodesOf(ids, accountKey) {
+        // The group's custom drag order (feature 3); accountKey doubles as the
+        // sessionOrder key (workspace id, or '__flat_session_order__').
+        const orderIds = asObj(doc.sessionOrder)[accountKey]
         const arr = []
         for (const id of ids) {
           const s = list.byId[id]
@@ -931,9 +991,9 @@ return {
           const used = new Set()
           const out = []
           for (const k of stored) { const n = byId2.get(k); if (n !== undefined && !used.has(k)) { out.push(n); used.add(k) } }
-          return pinFirst(doc, out.concat(arr.filter((n) => !used.has(n.id)).sort(byRecency)))
+          return pinFirst(doc, out.concat(arr.filter((n) => !used.has(n.id)).sort(byRecency)), orderIds)
         }
-        return pinFirst(doc, arr.sort(byRecency))
+        return pinFirst(doc, arr.sort(byRecency), orderIds)
       }
 
       const wsGroups = []
@@ -968,10 +1028,46 @@ return {
       // account key so an already-arranged flat order carries over.
       const flatNodes = groupBy === 'flat' ? nodesOf((list.ids || []), '__flat_session_order__') : []
 
+      // Displayed groups by key, for the session drag-reorder drop handler.
+      const groupLookup = {}
+      for (const gid2 in assigned) for (const g2 of assigned[gid2]) groupLookup[g2.key] = g2
+      for (const g2 of plain) groupLookup[g2.key] = g2
+      if (ungrouped !== null) groupLookup[ungrouped.key] = ungrouped
+      if (groupBy === 'flat') groupLookup['__flat_session_order__'] = { key: '__flat_session_order__', nodes: flatNodes }
+
       // ---- api passed to stable child components ----
       const api = {
         t, now, current, currentGroupKey, doc, assigned, showAll: showAllMap,
         dragWid: dragWid, setDragWid: setDragWid, dragSid: dragSid, setDragSid: setDragSid, overMeta: overMeta, overList: overList, suppressRef: suppressRef,
+        reorder: reorderState,
+        beginSessionReorder: (sid, groupKey2) => setReorderState({ sid: sid, groupKey: groupKey2 }),
+        overSessionReorder: (sid, edge) => setReorderState((prev) => (prev !== null && prev.overSid === sid && prev.edge === edge ? prev : Object.assign({}, prev, { overSid: sid, edge: edge }))),
+        cancelSessionReorder: () => setReorderState(null),
+        dropSessionReorder: (targetSid, edge) => {
+          if (reorderState === null) return
+          const g2 = groupLookup[reorderState.groupKey]
+          const order = g2 !== undefined ? g2.nodes.map((n) => n.id) : []
+          const dragged = reorderState.sid
+          if (order.indexOf(dragged) === -1 || order.indexOf(targetSid) === -1) { setReorderState(null); return }
+          const pinned = (doc.sessionMeta !== undefined && doc.sessionMeta[dragged] !== undefined && doc.sessionMeta[dragged].pinned === true)
+          const without = order.filter((id) => id !== dragged)
+          let idx = without.indexOf(targetSid) + (edge === 'after' ? 1 : 0)
+          // Keep pinned sessions on top: an unpinned drop must not land
+          // before any pinned session (the sort would correct it, but the
+          // insertion line must match the final result).
+          if (pinned !== true) {
+            const pinnedCount = without.filter((id) => doc.sessionMeta !== undefined && doc.sessionMeta[id] !== undefined && doc.sessionMeta[id].pinned === true).length
+            if (idx < pinnedCount) idx = pinnedCount
+          }
+          without.splice(idx, 0, dragged)
+          update((prev) => {
+            const so = Object.assign({}, prev.sessionOrder)
+            so[reorderState.groupKey] = without
+            return Object.assign({}, prev, { sessionOrder: so })
+          })
+          setReorderState(null)
+        },
+        cancelPointerDrag: () => { const h2 = dragHandlersRef.current; if (h2 !== null) h2.cancel() },
         beginDrag: (kind, id, label, e) => { const h2 = dragHandlersRef.current; if (h2 !== null) h2.begin(kind, id, label, e) },
         openSession: (sid) => { try { const nav = ctx.get('uiWorkspace'); if (nav && typeof nav.openSession === 'function') return nav.openSession(sid) } catch (e) {} if (typeof sessions.open === 'function') sessions.open(sid) },
         newSession: (key, wid) => { update((prev) => (prev.expanded[key] === true ? prev : Object.assign({}, prev, { expanded: Object.assign({}, prev.expanded, { [key]: true }) }))); startSessionIn(wid) },
@@ -1112,6 +1208,18 @@ return {
             document.addEventListener('mousemove', onMove, true)
             document.addEventListener('mouseup', onUp, true)
             document.addEventListener('keydown', onKey, true)
+          },
+          // Abort a pending/active pointer drag: the HTML5 session reorder
+          // gesture calls this from dragstart so the two mechanisms (pointer
+          // assignment drag vs native reorder) never run at the same time.
+          cancel: () => {
+            const st = dragRef.current
+            if (st === null) return
+            dragRef.current = null
+            clearListeners()
+            if (st.active === true) removeGhost()
+            document.body.style.userSelect = ''
+            setDragWid(undefined); setDragSid(undefined); setOverMeta(undefined); setOverList(false)
           },
         }
         return () => { clearListeners(); removeGhost() }
@@ -1336,7 +1444,7 @@ return {
         h('div', { className: 'wsg-list' + (overList ? ' wsg-list-drop' : '') },
           nq !== '' ? h(SearchRows, { api, items: mergedResults(), pending: remote.q !== nq || remote.status === 'loading', failed: remote.q === nq && remote.status === 'error', more: remote.q === nq && remote.hasMore === true, limit: resultLimit })
             : groupBy === 'flat' ? (flatNodes.length === 0 ? h('div', { className: 'wsg-empty' }, t('empty.none'))
-              : h('div', { role: 'tree', 'aria-label': t('section.sessions') }, flatNodes.map((n) => h(SessionRow, { key: n.id, node: n, api }))))
+              : h('div', { role: 'tree', 'aria-label': t('section.sessions') }, flatNodes.map((n) => h(SessionRow, { key: n.id, node: n, api, groupKey: '__flat_session_order__' }))))
               : emptyAll ? h('div', { className: 'wsg-empty' }, t('empty.none'))
                 : h('div', { role: 'tree', 'aria-label': t('section.sessions') }, sections)),
         dialog())

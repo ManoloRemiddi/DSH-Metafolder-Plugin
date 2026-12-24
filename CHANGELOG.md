@@ -15,6 +15,8 @@ All notable changes to this plugin. The format follows
   auto-by-name default.
 - Session colour dot, pin-to-top and emoji marker (16-emoji palette) from the
   session row menu.
+- Drag-and-drop session reordering within a group; pinned sessions stay on
+  top.
 
 ### Fixed
 
