@@ -13,6 +13,8 @@ All notable changes to this plugin. The format follows
   on their icon and name (no colour bar), keeping the visual hierarchy clear.
 - Per-workspace colour override from the workspace row menu, with an
   auto-by-name default.
+- Session colour dot, pin-to-top and emoji marker (16-emoji palette) from the
+  session row menu.
 
 ### Fixed
 

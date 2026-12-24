@@ -47,6 +47,9 @@ return {
     function effectiveColor(mg) {
       return mg.color !== undefined ? mg.color : autoColor(mg.name)
     }
+    // The 16 emoji markers a session can carry; anything else read back from
+    // storage is dropped, so arbitrary strings never reach the UI.
+    const EMOJI_PALETTE = ['📌', '🔴', '🟠', '🟢', '🔵', '🟣', '⭐', '🔥', '⚠️', '✅', '🎯', '💡', '🧪', '📝', '🚀', '🧩']
 
     // ---------- own labels (the `workspace` ns stays the shipped one) ----------
     const DICT = {
@@ -62,6 +65,7 @@ return {
         dndNoMeta: 'No meta folder yet — create one with the folder + button, then drag workspaces into it.',
         colorLabel: 'Colour', colorAria: 'Use colour {color}', colorDefault: 'Theme colour', colorCustom: 'Custom colour',
         changeColour: 'Change colour', colourAuto: 'Auto (by name)', workspaceColour: 'Workspace colour',
+        sessionColour: 'Session colour', pin: 'Pin', unpin: 'Unpin', emojiMarker: 'Emoji marker', emojiNone: 'None',
         apply: 'Apply',
         newWorkspaceHere: 'New workspace in this meta folder',
         newWorkspaceTitle: 'New workspace',
@@ -86,6 +90,7 @@ return {
         dndNoMeta: '还没有分组文件夹——先用文件夹 + 按钮创建，再拖入工作区。',
         colorLabel: '颜色', colorAria: '使用颜色 {color}', colorDefault: '主题色', colorCustom: '自定义颜色',
         changeColour: '更改颜色', colourAuto: '自动（按名称）', workspaceColour: '工作区颜色',
+        sessionColour: '会话颜色', pin: '置顶', unpin: '取消置顶', emojiMarker: 'emoji 标记', emojiNone: '无',
         apply: '应用',
         newWorkspaceHere: '在此分组中新建工作区',
         newWorkspaceTitle: '新建工作区',
@@ -114,7 +119,7 @@ return {
     }
 
     // ---------- persistence (localStorage; same mechanism the shipped store uses) ----------
-    function blankDoc() { return { v: 2, groups: [], assignment: {}, sessionAssignment: {}, metaCollapsed: {}, expanded: {}, workspaceMeta: {}, groupBy: 'workspace', orderBy: 'manual' } }
+    function blankDoc() { return { v: 2, groups: [], assignment: {}, sessionAssignment: {}, metaCollapsed: {}, expanded: {}, workspaceMeta: {}, sessionMeta: {}, groupBy: 'workspace', orderBy: 'manual' } }
     function asObj(x) { return x !== null && typeof x === 'object' ? x : {} }
     function readDoc() {
       try {
@@ -138,6 +143,19 @@ return {
                 }
               }
               return wm
+            })(),
+            sessionMeta: (() => {
+              const sm = {}
+              for (const k in asObj(raw.sessionMeta)) {
+                const m = raw.sessionMeta[k]
+                if (m === null || typeof m !== 'object') continue
+                const e = {}
+                if (typeof m.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(m.color)) e.color = m.color
+                if (typeof m.pinned === 'boolean') e.pinned = m.pinned
+                if (typeof m.emoji === 'string' && EMOJI_PALETTE.indexOf(m.emoji) !== -1) e.emoji = m.emoji
+                if (e.color !== undefined || e.pinned !== undefined || e.emoji !== undefined) sm[k] = e
+              }
+              return sm
             })(),
             groupBy: raw.groupBy === 'flat' ? 'flat' : 'workspace',
             orderBy: raw.orderBy === 'updated' ? 'updated' : 'manual',
@@ -202,6 +220,8 @@ return {
       '.wsg-dot-running{background:var(--dsw-alias-brand-primary);animation:wsg-pulse 1.6s ease-in-out infinite;}',
       '.wsg-dot-warn{background:var(--dsw-alias-state-warn-primary);}',
       '.wsg-dot-done{background:var(--dsw-alias-state-success-primary);}',
+      '.wsg-emoji{margin-left:4px;font-size:11px;flex:0 0 auto;}',
+      '.wsg-pin{margin-right:2px;font-size:11px;flex:0 0 auto;}',
       '@keyframes wsg-pulse{50%{opacity:.3}}',
       '.wsg-acts{flex:0 0 auto;display:inline-flex;gap:2px;opacity:0;pointer-events:none;}',
       '.wsg-row:hover .wsg-acts,.wsg-row:focus-within .wsg-acts,.wsg-row.wsg-open .wsg-acts{opacity:1;pointer-events:auto;}',
@@ -235,10 +255,20 @@ return {
       '.wsg-swatch{width:20px;height:20px;border-radius:50%;border:1px solid var(--dsw-alias-border-l2);padding:0;cursor:pointer;}',
       '.wsg-swatch.wsg-swatch-on{outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px;}',
       '.wsg-swatch-def{background:var(--dsw-alias-label-primary);}',
+      '.wsg-emojis{gap:6px;}',
+      // Emoji picker cells: roomy squares so the glyph is never clipped.
+      // White cells + explicit emoji font stack: the host UI font has no emoji
+      // fallback and painted blank boxes on a dark background.
+      '.wsg-emoji-btn{width:30px;height:30px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:#fff;color:#000;padding:0;font-size:20px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;}',
+      '.wsg-emoji-btn:hover{background:#f1f1f1;}',
+      '.wsg-emoji-btn-on{border-color:var(--dsw-alias-label-primary);outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px;}',
+      '.wsg-emoji-btn-none{color:#666;font-size:15px;font-family:inherit;}',
       '.wsg-colorinput{width:28px;height:22px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;cursor:pointer;}',
       '.wsg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}',
       '.wsg-obtn,.wsg-pbtn{border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-primary);}',
-      '.wsg-pbtn{background:var(--dsw-alias-brand-primary);border-color:transparent;color:#fff;}',
+      // Text colour follows the page background rather than hard white: in
+      // dark themes the brand colour is near-white, which made #fff labels vanish.
+      '.wsg-pbtn{background:var(--dsw-alias-brand-primary);border-color:transparent;color:var(--dsw-alias-bg-base,#111);}',
       '.wsg-obtn:disabled,.wsg-pbtn:disabled{opacity:.5;cursor:default;}',
       '.wsg-pbtn.wsg-dangerbtn{background:var(--dsw-alias-state-error-primary);}',
       '.wsg-result{display:flex;flex-direction:column;gap:2px;min-height:44px;justify-content:center;padding:4px 8px;border:0;width:100%;text-align:left;background:transparent;border-radius:6px;cursor:pointer;color:inherit;}',
@@ -304,6 +334,23 @@ return {
     function byRecency(a, b) {
       if (b.updatedAt !== a.updatedAt) return b.updatedAt - a.updatedAt
       return a.id < b.id ? -1 : 1
+    }
+    // Central comparator for session ordering: pinned sessions float to the
+    // top; everything else keeps whatever order the caller already produced
+    // (Array#sort is stable, so returning 0 preserves it). Deliberately
+    // independent of the caller's own sort (manual order, recency, relevance).
+    // TODO(feature 3): give sessionOrder (custom user ordering) precedence
+    // between the pin check and the fallback, without changing call sites.
+    function compareSessions(doc, a, b) {
+      const pa = asObj(doc.sessionMeta)[a.id] !== undefined && asObj(doc.sessionMeta)[a.id].pinned === true
+      const pb = asObj(doc.sessionMeta)[b.id] !== undefined && asObj(doc.sessionMeta)[b.id].pinned === true
+      if (pa !== pb) return pa ? -1 : 1
+      return 0
+    }
+    // Stable "pinned first" pass over an already-ordered list; used by every
+    // session list renderer so pinning behaves identically everywhere.
+    function pinFirst(doc, list) {
+      return list.slice().sort((a, b) => compareSessions(doc, a, b))
     }
     function relativeTime(updatedAt, now) {
       const MIN = 6e4; const HOUR = 36e5; const DAY = 864e5
@@ -483,6 +530,28 @@ return {
           })))
     }
 
+    // Emoji marker picker for a session row: the 16-emoji palette plus a
+    // "None" entry that clears the marker.
+    function EmojiModal(props) {
+      const [emoji, setEmoji] = useState(props.emoji)
+      return h(Modal, {
+        open: true, t: props.t, title: props.title, confirmLabel: props.confirmLabel,
+        onClose: props.onClose, onConfirm: () => props.onConfirm(emoji),
+      },
+        h('div', { className: 'wsg-colors', role: 'group', 'aria-label': tm('emojiMarker') },
+          EMOJI_PALETTE.map((e) => h('button', {
+            key: e, type: 'button', className: 'wsg-emoji-btn' + (emoji === e ? ' wsg-emoji-btn-on' : ''),
+            title: e, 'aria-label': e, 'aria-pressed': emoji === e ? 'true' : 'false',
+            onClick: () => setEmoji(e),
+          }, e)),
+          h('button', {
+            type: 'button', className: 'wsg-emoji-btn wsg-emoji-btn-none' + (emoji === undefined ? ' wsg-emoji-btn-on' : ''),
+            title: tm('emojiNone'), 'aria-label': tm('emojiNone'),
+            'aria-pressed': emoji === undefined ? 'true' : 'false',
+            onClick: () => setEmoji(undefined),
+          }, '—')))
+    }
+
     // New-workspace dialog. A path can always be typed, so creating a workspace
     // never depends on the Host directory-picker backend being available;
     // "Browse…" is the optional convenience on top.
@@ -565,20 +634,29 @@ return {
       const st = statusView(node, t)
       const [menuOpen, setMenuOpen] = useState(false)
       const title = node.blank === true ? t('session.new') : node.title
+      // Per-session markers from doc.sessionMeta: explicit colour dot, pin
+      // icon at the row start, emoji after the title. All render-time.
+      const sm = api.doc.sessionMeta !== undefined ? api.doc.sessionMeta[node.id] : undefined
       return h('div', {
         className: 'wsg-row' + (selected ? ' wsg-sel' : '') + (menuOpen ? ' wsg-open' : ''),
         style: { paddingLeft: 0 }, role: 'treeitem', 'aria-selected': selected,
         onMouseDown: (e) => { api.beginDrag('session', node.id, title, e) },
         onClick: () => api.openSession(node.id), title,
       },
+        sm !== undefined && sm.pinned === true ? h('span', { className: 'wsg-glyph wsg-pin', title: tm('pin') }, '📌') : null,
         h('span', { className: 'wsg-glyph', 'aria-label': st !== undefined ? st.label : t('status.idle') },
           st !== undefined ? h('span', { className: 'wsg-dot wsg-dot-' + st.state }) : null),
+        sm !== undefined && typeof sm.color === 'string' ? h('span', { className: 'wsg-glyph', 'aria-label': tm('sessionColour') }, h('span', { className: 'wsg-dot', style: { background: sm.color } })) : null,
         h('span', { className: 'wsg-name' }, title),
+        sm !== undefined && typeof sm.emoji === 'string' ? h('span', { className: 'wsg-emoji' }, sm.emoji) : null,
         node.blank !== true ? h('span', { className: 'wsg-time' }, timeLabel(node.updatedAt, api.now, t)) : null,
         node.blank !== true ? h('span', { className: 'wsg-acts' }, h(Menu, {
           label: t('actions.session.aria', { name: title }), onOpenChange: setMenuOpen,
           items: [
             { id: 'rename', label: t('rename'), run: () => api.renameSession(node.id, node.displayTitle) },
+            { id: 'colour', label: tm('changeColour'), run: () => api.changeSessionColour(node.id) },
+            { id: 'pin', label: sm !== undefined && sm.pinned === true ? tm('unpin') : tm('pin'), run: () => api.toggleSessionPin(node.id) },
+            { id: 'emoji', label: tm('emojiMarker'), run: () => api.changeSessionEmoji(node.id) },
             { id: 'fork', label: t('menu.fork'), run: () => api.forkSession(node.id) },
             { id: 'archive', label: t('menu.archiveSession'), run: () => api.archiveSession(node.id) },
           ],
@@ -757,6 +835,7 @@ return {
       const [nameModal, setNameModal] = useState(null)
       const [confirmModal, setConfirmModal] = useState(null)
       const [colourModal, setColourModal] = useState(null)
+      const [emojiModal, setEmojiModal] = useState(null)
       const [pathModal, setPathModal] = useState(null)
       const [showAllMap, setShowAllMap] = useState({})
       // Pointer drag state. Native HTML5 drag-and-drop proved unreliable in
@@ -852,10 +931,9 @@ return {
           const used = new Set()
           const out = []
           for (const k of stored) { const n = byId2.get(k); if (n !== undefined && !used.has(k)) { out.push(n); used.add(k) } }
-          return out.concat(arr.filter((n) => !used.has(n.id)).sort(byRecency))
+          return pinFirst(doc, out.concat(arr.filter((n) => !used.has(n.id)).sort(byRecency)))
         }
-        arr.sort(byRecency)
-        return arr
+        return pinFirst(doc, arr.sort(byRecency))
       }
 
       const wsGroups = []
@@ -907,7 +985,22 @@ return {
         renameWorkspace: (wid, cur) => setNameModal({ kind: 'renameWorkspace', id: wid, initial: cur, title: t('rename.workspace.title') }),
         changeWorkspaceColour: (wid) => {
           const wm = doc.workspaceMeta !== undefined ? doc.workspaceMeta[wid] : undefined
-          setColourModal({ id: wid, color: wm !== undefined ? wm.color : undefined })
+          setColourModal({ kind: 'workspace', id: wid, color: wm !== undefined ? wm.color : undefined, title: tm('workspaceColour') })
+        },
+        changeSessionColour: (sid) => {
+          const sm = doc.sessionMeta !== undefined ? doc.sessionMeta[sid] : undefined
+          setColourModal({ kind: 'session', id: sid, color: sm !== undefined ? sm.color : undefined, title: tm('sessionColour') })
+        },
+        toggleSessionPin: (sid) => update((prev) => {
+          const sm = Object.assign({}, prev.sessionMeta)
+          const cur = sm[sid] !== undefined ? Object.assign({}, sm[sid]) : {}
+          if (cur.pinned === true) delete cur.pinned; else cur.pinned = true
+          if (cur.color !== undefined || cur.pinned !== undefined || cur.emoji !== undefined) sm[sid] = cur; else delete sm[sid]
+          return Object.assign({}, prev, { sessionMeta: sm })
+        }),
+        changeSessionEmoji: (sid) => {
+          const sm = doc.sessionMeta !== undefined ? doc.sessionMeta[sid] : undefined
+          setEmojiModal({ id: sid, emoji: sm !== undefined ? sm.emoji : undefined })
         },
         deleteWorkspace: (wid, label) => setConfirmModal({
           title: t('delete.workspace'), desc: t('delete.desc', { name: label }), confirmLabel: t('delete.workspace'), danger: true,
@@ -1049,10 +1142,12 @@ return {
           if (titleOf(s).toLowerCase().indexOf(q) !== -1 || labelOf(s).toLowerCase().indexOf(q) !== -1) local.push(s)
         }
         local.sort(byRecency)
+        // Search keeps relevance/recency order, but pinned sessions still
+        // float to the top via the same central comparator.
         const seen = new Set()
         const ordered = []
         const inc = (s) => { if (seen.has(s.id)) return; seen.add(s.id); ordered.push(s) }
-        local.forEach(inc)
+        pinFirst(doc, local).forEach(inc)
         for (const it of remoteItems) { const s = list.byId[it.sessionId]; if (s !== undefined && s.blank !== true && visible(s)) inc(s) }
         return ordered.slice(0, resultLimit).map((s) => ({
           id: s.id, title: titleOf(s), workspace: labelOf(s), running: s.running === true,
@@ -1117,17 +1212,42 @@ return {
           })
         }
         if (colourModal !== null) {
+          const isSession = colourModal.kind === 'session'
           return h(ColourModal, {
-            key: 'cw' + colourModal.id, t, title: tm('workspaceColour'), confirmLabel: tm('apply'),
+            key: 'cw' + colourModal.id, t, title: colourModal.title, confirmLabel: tm('apply'),
             color: colourModal.color,
             onClose: () => setColourModal(null),
             onConfirm: (color) => {
               update((prev) => {
+                if (isSession) {
+                  const sm = Object.assign({}, prev.sessionMeta)
+                  const cur = sm[colourModal.id] !== undefined ? Object.assign({}, sm[colourModal.id]) : {}
+                  if (color === undefined) delete cur.color; else cur.color = color
+                  if (cur.color !== undefined || cur.pinned !== undefined || cur.emoji !== undefined) sm[colourModal.id] = cur; else delete sm[colourModal.id]
+                  return Object.assign({}, prev, { sessionMeta: sm })
+                }
                 const wm = Object.assign({}, prev.workspaceMeta)
                 if (color === undefined) delete wm[colourModal.id]; else wm[colourModal.id] = { color }
                 return Object.assign({}, prev, { workspaceMeta: wm })
               })
               setColourModal(null)
+            },
+          })
+        }
+        if (emojiModal !== null) {
+          return h(EmojiModal, {
+            key: 'ew' + emojiModal.id, t, title: tm('emojiMarker'), confirmLabel: tm('apply'),
+            emoji: emojiModal.emoji,
+            onClose: () => setEmojiModal(null),
+            onConfirm: (emoji) => {
+              update((prev) => {
+                const sm = Object.assign({}, prev.sessionMeta)
+                const cur = sm[emojiModal.id] !== undefined ? Object.assign({}, sm[emojiModal.id]) : {}
+                if (emoji === undefined) delete cur.emoji; else cur.emoji = emoji
+                if (cur.color !== undefined || cur.pinned !== undefined || cur.emoji !== undefined) sm[emojiModal.id] = cur; else delete sm[emojiModal.id]
+                return Object.assign({}, prev, { sessionMeta: sm })
+              })
+              setEmojiModal(null)
             },
           })
         }
