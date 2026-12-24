@@ -307,7 +307,8 @@ return {
     // Mirror of the shipped browser's connectWorkspace/openWorkspace, driven by
     // the pure Client services instead of the shipped uiWorkspace service.
     function openReal(sessionId) {
-      sessions.open(sessionId)
+      try { const nav = ctx.get('uiWorkspace'); if (nav && typeof nav.openSession === 'function') { nav.openSession(sessionId); return } } catch (e) {}
+      if (typeof sessions.open === 'function') { sessions.open(sessionId) } else { console.error('[metafolder] sessions.open 在此 dsh 版本不可用（已尝试 uiWorkspace.openSession）') }
       try {
         const layout = ctx.get('layout')
         if (layout !== undefined && typeof layout.selectPanel === 'function') layout.selectPanel(null)
@@ -820,14 +821,14 @@ return {
         t, now, current, currentGroupKey, doc, assigned, showAll: showAllMap,
         dragWid: dragWid, setDragWid: setDragWid, dragSid: dragSid, setDragSid: setDragSid, overMeta: overMeta, overList: overList, suppressRef: suppressRef,
         beginDrag: (kind, id, label, e) => { const h2 = dragHandlersRef.current; if (h2 !== null) h2.begin(kind, id, label, e) },
-        openSession: (sid) => { sessions.open(sid) },
+        openSession: (sid) => { try { const nav = ctx.get('uiWorkspace'); if (nav && typeof nav.openSession === 'function') return nav.openSession(sid) } catch (e) {} if (typeof sessions.open === 'function') sessions.open(sid) },
         newSession: (key, wid) => { update((prev) => (prev.expanded[key] === true ? prev : Object.assign({}, prev, { expanded: Object.assign({}, prev.expanded, { [key]: true }) }))); startSessionIn(wid) },
         addWorkspaceInto: (gid2, name) => openNewWorkspace(gid2, name),
         toggleGroup: (key) => update((prev) => Object.assign({}, prev, { expanded: Object.assign({}, prev.expanded, { [key]: prev.expanded[key] !== true }) })),
         toggleMeta: (gid2) => update((prev) => Object.assign({}, prev, { metaCollapsed: Object.assign({}, prev.metaCollapsed, { [gid2]: prev.metaCollapsed[gid2] !== true }) })),
         setShowAll: (key, v) => setShowAllMap((prev) => Object.assign({}, prev, { [key]: v })),
         renameSession: (sid, cur) => setNameModal({ kind: 'renameSession', id: sid, initial: cur, title: t('rename.session.title') }),
-        forkSession: (sid) => { Promise.resolve(sessions.fork({ sessionId: sid, increaseTitle: true })).then((cid) => sessions.open(cid), () => {}) },
+        forkSession: (sid) => { if (typeof sessions.fork !== 'function') { console.warn('[metafolder] sessions.fork 在此 dsh 版本不可用'); try { const nav = ctx.get('uiWorkspace'); nav && typeof nav.forkSession === 'function' && nav.forkSession(sid) } catch (e) {} return } Promise.resolve(sessions.fork({ sessionId: sid, increaseTitle: true })).then((cid) => openReal(cid), () => {}) },
         archiveSession: (sid) => { Promise.resolve(workspaces.archiveSession(sid)).catch((r) => console.error('archive failed', r)) },
         renameWorkspace: (wid, cur) => setNameModal({ kind: 'renameWorkspace', id: wid, initial: cur, title: t('rename.workspace.title') }),
         deleteWorkspace: (wid, label) => setConfirmModal({
