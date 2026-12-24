@@ -11,6 +11,8 @@ All notable changes to this plugin. The format follows
 - Auto colour assignment for meta folders without an explicit colour, plus a
   left colour bar on meta-folder rows; workspace rows get an auto colour tint
   on their icon and name (no colour bar), keeping the visual hierarchy clear.
+- Per-workspace colour override from the workspace row menu, with an
+  auto-by-name default.
 
 ### Fixed
 
