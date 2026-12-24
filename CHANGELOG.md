@@ -9,7 +9,13 @@ All notable changes to this plugin. The format follows
 ### Added
 
 - Auto colour assignment for meta folders without an explicit colour, plus a
-  left colour bar on folder rows.
+  left colour bar on meta-folder rows; workspace rows get an auto colour tint
+  on their icon and name (no colour bar), keeping the visual hierarchy clear.
+
+### Fixed
+
+- Session rows did not open on DSH 0.2.2 (the `sessions.open` capability was
+  removed); they now route through `uiWorkspace.openSession` with a fallback.
 
 ## [1.2.1] — 2026-09-13
 

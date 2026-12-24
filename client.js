@@ -569,6 +569,11 @@ return {
         if (doc.groups.length > 0) menuItems.push({ sep: true, id: 's2' })
         menuItems.push({ id: 'del', label: t('delete.workspace'), danger: true, run: () => api.deleteWorkspace(g.workspaceId, g.label) })
       }
+      // Auto colour for workspace rows: stable hash over the workspace name,
+      // render-time only (never persisted). Tinted slightly softer than the
+      // meta-folder row to keep the visual hierarchy.
+      const accent = autoColor(g.label)
+      const tint = { color: 'color-mix(in srgb, ' + accent + ' 75%, var(--dsw-alias-label-secondary))' }
       return h('div', { key: g.key },
         h('div', {
           className: 'wsg-row' + (active ? ' wsg-active' : '') + (menuOpen ? ' wsg-open' : '') + (api.dragWid === g.workspaceId || (api.dragSid !== undefined && g.nodes.some((n) => n.id === api.dragSid)) ? ' wsg-dragging' : ''),
@@ -582,8 +587,8 @@ return {
           title: g.cwd !== undefined ? g.cwd : undefined,
         },
           h('span', { className: 'wsg-glyph' }, icoChevron(expanded)),
-          h('span', { className: 'wsg-glyph' }, icoFolder(15)),
-          h('span', { className: 'wsg-name' }, g.label),
+          h('span', { className: 'wsg-glyph', style: tint }, icoFolder(15)),
+          h('span', { className: 'wsg-name', style: tint }, g.label),
           h('span', { className: 'wsg-acts' },
             g.workspaceId !== undefined ? h(Menu, { label: t('actions.workspace.aria', { name: g.label }), onOpenChange: setMenuOpen, items: menuItems }) : null,
             g.workspaceId !== undefined ? h('button', {
