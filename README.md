@@ -19,6 +19,12 @@ but durable Host storage and cross-device sync are not implemented:
 - **Meta-folders** over the real workspace rows, with per-folder session counts.
 - **Drag and drop**: drag a workspace or session row onto a meta folder to file it;
   drop it on the list background to take it out again.
+- **Drag sessions into the order you work through them**: grab a session row
+  and drop it above or below another one in the same group; a thin line shows
+  where it will land, and `Esc` cancels. The order persists per group and
+  coexists with pinning — pinned rows stay on top, the rest follow your order.
+  Moving a session to a *different* group keeps using the drop-onto-folder
+  gesture above.
 - **Local assignments**: groups and assignments survive page reloads in the same
   browser. Clearing browser storage removes them. The optional Host service uses
   memory only; it is not durable storage or cross-device sync.
@@ -26,10 +32,20 @@ but durable Host storage and cross-device sync are not implemented:
   DSH provides a workspace/session migration API or a dedicated atomic Host capability.
 - **Row menu**: `→ <meta folder>` to file, `Remove from meta folder` to unfile,
   plus rename / move up / move down, and delete workspace.
-- **Per-folder colour**: pick it when you create the folder — an eight-swatch
-  palette, the theme colour, or a custom colour — and change it any time from
-  *Rename meta folder*. The colour tints the folder glyph, its label, and the
-  drop-target outline.
+- **Two-level colour, automatic by default**: once you have more than a handful
+  of folders every row looks the same. Meta folders now get a stable colour
+  derived from their name (no two folders share a shade by accident) and a 3px
+  left colour bar; workspace rows are tinted from their label with **no** bar,
+  so the two levels read differently at a glance. Pick a colour when you create
+  a folder — eight swatches, the theme colour, or a custom value — and change it
+  any time from *Rename meta folder*; change a workspace row's colour from its
+  own menu, or pick *Auto (by name)* to go back to the derived colour.
+- **Session markers**: with dozens of sessions per workspace there is no way to
+  spot the ones you keep coming back to. From the session row menu, give a
+  session a **colour dot**, **pin it to the top of its group**, or tag it with
+  one of a fixed 16-emoji palette (📌 🔴 🟠 🟢 🔵 🟣 ⭐ 🔥 ⚠️ ✅ 🎯 💡 🧪 📝 🚀 🧩).
+  Pinned sessions sort first everywhere a session list is shown, including
+  search results; everything else keeps its usual order.
 - **View options** (the shipped menu, preserved): group by **Workspace** /
   **Flat**, order by **Manual** / **Updated**. Manual order honours the order
   already stored by the shipped browser (`dsh.workspace.view.v5`).
@@ -43,7 +59,9 @@ an addition to the toolbar, not a replacement.
 
 ## Requirements
 
-- DeepSeek Harness `>= 0.1.5-rc.1` on the `web` profile.
+- DeepSeek Harness `>= 0.1.5-rc.1` on the `web` profile. Sessions open through
+  `uiWorkspace.openSession` on DSH 0.2.2 and newer; older releases use the
+  `sessions.open` fallback.
 - The shipped `@deepseek-ai/dsh-client-ui-sidebar` and
   `@deepseek-ai/dsh-client-ui-workspace` client packages (the seat it shadows).
 - Node `^22.19.0 || >=24.0.0` to build the browser half.
@@ -118,6 +136,9 @@ Browse the [DeepSeek Harness Plugins collection](https://github.com/ManoloRemidd
 - `@deepseek-ai/dsh-client-ui-sidebar` — owner share `{ wide, expandSidebar }`.
 - `@deepseek-ai/dsh-api-workspace-controller` / `dsh-api-session-controller` —
   workspace and session service methods and snapshot shapes.
+- DSH 0.2.2 (`web` profile) — `sessions.open` is gone there; session rows open via
+  `uiWorkspace.openSession`, verified by clicking history sessions and the
+  new-session button after install.
 - DSH physical move boundary: the remaining work for true physical moves requires an
   upstream DSH workspace/session migration API or a dedicated Host capability that atomically
   updates the filesystem, workspace registry, and session metadata.
