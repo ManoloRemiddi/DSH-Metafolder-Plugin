@@ -4,6 +4,13 @@ All notable changes to this plugin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Auto colour assignment for meta folders without an explicit colour, plus a
+  left colour bar on folder rows.
+
 ## [1.2.1] — 2026-09-13
 
 - Include the locally used directory browser: navigate folders, show hidden
