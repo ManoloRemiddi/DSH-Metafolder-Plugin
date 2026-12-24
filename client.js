@@ -28,6 +28,26 @@ return {
     // light and the dark DSH theme.
     const META_COLORS = ['#e5484d', '#f76b15', '#ffb224', '#46a758', '#12a594', '#0091ff', '#8e4ec6', '#e93d82']
 
+    // Stable FNV-1a hash over the UTF-16 code units of the folder name, so the
+    // same name always maps to the same palette slot. Render-time only: the
+    // auto colour is never persisted, an explicit colour always wins.
+    function hashName(name) {
+      let h = 0x811c9dc5
+      for (let i = 0; i < name.length; i++) {
+        h ^= name.charCodeAt(i)
+        h = (h * 0x01000193) >>> 0
+      }
+      return h >>> 0
+    }
+    function autoColor(name) {
+      return META_COLORS[hashName(name) % META_COLORS.length]
+    }
+    // Effective colour for rendering: the explicit colour if set, otherwise
+    // the stable auto colour derived from the name.
+    function effectiveColor(mg) {
+      return mg.color !== undefined ? mg.color : autoColor(mg.name)
+    }
+
     // ---------- own labels (the `workspace` ns stays the shipped one) ----------
     const DICT = {
       en: {
@@ -41,6 +61,8 @@ return {
         dndHint: 'Drag a workspace folder onto a meta folder to file it — drop it here to take it out.',
         dndNoMeta: 'No meta folder yet — create one with the folder + button, then drag workspaces into it.',
         colorLabel: 'Colour', colorAria: 'Use colour {color}', colorDefault: 'Theme colour', colorCustom: 'Custom colour',
+        changeColour: 'Change colour', colourAuto: 'Auto (by name)', workspaceColour: 'Workspace colour',
+        apply: 'Apply',
         newWorkspaceHere: 'New workspace in this meta folder',
         newWorkspaceTitle: 'New workspace',
         newWorkspaceInTitle: 'New workspace in “{name}”',
@@ -63,6 +85,8 @@ return {
         dndHint: '把工作区文件夹拖到分组文件夹即可归类；拖到此处可移出。',
         dndNoMeta: '还没有分组文件夹——先用文件夹 + 按钮创建，再拖入工作区。',
         colorLabel: '颜色', colorAria: '使用颜色 {color}', colorDefault: '主题色', colorCustom: '自定义颜色',
+        changeColour: '更改颜色', colourAuto: '自动（按名称）', workspaceColour: '工作区颜色',
+        apply: '应用',
         newWorkspaceHere: '在此分组中新建工作区',
         newWorkspaceTitle: '新建工作区',
         newWorkspaceInTitle: '在“{name}”中新建工作区',
@@ -90,7 +114,7 @@ return {
     }
 
     // ---------- persistence (localStorage; same mechanism the shipped store uses) ----------
-    function blankDoc() { return { v: 2, groups: [], assignment: {}, sessionAssignment: {}, metaCollapsed: {}, expanded: {}, groupBy: 'workspace', orderBy: 'manual' } }
+    function blankDoc() { return { v: 2, groups: [], assignment: {}, sessionAssignment: {}, metaCollapsed: {}, expanded: {}, workspaceMeta: {}, groupBy: 'workspace', orderBy: 'manual' } }
     function asObj(x) { return x !== null && typeof x === 'object' ? x : {} }
     function readDoc() {
       try {
@@ -105,6 +129,16 @@ return {
                 color: typeof g.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(g.color) ? g.color : undefined,
               })),
             assignment: asObj(raw.assignment), sessionAssignment: asObj(raw.sessionAssignment), metaCollapsed: asObj(raw.metaCollapsed), expanded: asObj(raw.expanded),
+            workspaceMeta: (() => {
+              const wm = {}
+              for (const k in asObj(raw.workspaceMeta)) {
+                const m = raw.workspaceMeta[k]
+                if (m !== null && typeof m === 'object' && typeof m.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(m.color)) {
+                  wm[k] = { color: m.color }
+                }
+              }
+              return wm
+            })(),
             groupBy: raw.groupBy === 'flat' ? 'flat' : 'workspace',
             orderBy: raw.orderBy === 'updated' ? 'updated' : 'manual',
           }
@@ -307,7 +341,8 @@ return {
     // Mirror of the shipped browser's connectWorkspace/openWorkspace, driven by
     // the pure Client services instead of the shipped uiWorkspace service.
     function openReal(sessionId) {
-      sessions.open(sessionId)
+      try { const nav = ctx.get('uiWorkspace'); if (nav && typeof nav.openSession === 'function') { nav.openSession(sessionId); return } } catch (e) {}
+      if (typeof sessions.open === 'function') { sessions.open(sessionId) } else { console.error('[metafolder] sessions.open 在此 dsh 版本不可用（已尝试 uiWorkspace.openSession）') }
       try {
         const layout = ctx.get('layout')
         if (layout !== undefined && typeof layout.selectPanel === 'function') layout.selectPanel(null)
@@ -419,6 +454,33 @@ return {
             onChange: (e) => setColor(e.target.value),
           })) : null,
         err !== null ? h('div', { className: 'wsg-merr', role: 'alert' }, err) : null)
+    }
+
+    // Colour picker for a workspace row: the eight palette colours, an
+    // "auto (by name)" entry that clears the override, and a custom colour
+    // input — same swatch row as the meta-folder name modal.
+    function ColourModal(props) {
+      const [color, setColor] = useState(props.color)
+      return h(Modal, {
+        open: true, t: props.t, title: props.title, confirmLabel: props.confirmLabel,
+        onClose: props.onClose, onConfirm: () => props.onConfirm(color),
+      },
+        h('div', { className: 'wsg-colors', role: 'group', 'aria-label': tm('colorLabel') },
+          META_COLORS.map((c) => h('button', {
+            key: c, type: 'button', className: 'wsg-swatch' + (color === c ? ' wsg-swatch-on' : ''),
+            style: { background: c }, title: c, 'aria-label': tm('colorAria', { color: c }),
+            onClick: () => setColor(c),
+          })),
+          h('button', {
+            type: 'button', className: 'wsg-swatch wsg-swatch-def' + (color === undefined ? ' wsg-swatch-on' : ''),
+            title: tm('colourAuto'), 'aria-label': tm('colourAuto'),
+            onClick: () => setColor(undefined),
+          }),
+          h('input', {
+            type: 'color', className: 'wsg-colorinput', 'aria-label': tm('colorCustom'),
+            value: typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color) ? color : '#0091ff',
+            onChange: (e) => setColor(e.target.value),
+          })))
     }
 
     // New-workspace dialog. A path can always be typed, so creating a workspace
@@ -535,6 +597,7 @@ return {
       const gid = doc.assignment[g.workspaceId]
       const menuItems = [
         { id: 'rename', label: t('rename'), run: () => api.renameWorkspace(g.workspaceId, g.label) },
+        { id: 'colour', label: tm('changeColour'), run: () => api.changeWorkspaceColour(g.workspaceId) },
         { id: 'up', label: tm('moveUp'), run: () => api.moveWorkspace(g.workspaceId, -1) },
         { id: 'down', label: tm('moveDown'), run: () => api.moveWorkspace(g.workspaceId, +1) },
         { sep: true, id: 's1' },
@@ -548,6 +611,13 @@ return {
         if (doc.groups.length > 0) menuItems.push({ sep: true, id: 's2' })
         menuItems.push({ id: 'del', label: t('delete.workspace'), danger: true, run: () => api.deleteWorkspace(g.workspaceId, g.label) })
       }
+      // Workspace colour: an explicit per-workspace override (workspaceMeta,
+      // keyed by workspaceId so renames/moves keep it) wins; otherwise the
+      // stable auto colour derived from the name, render-time only. Tinted
+      // slightly softer than the meta-folder row to keep the hierarchy.
+      const wm = doc.workspaceMeta !== undefined ? doc.workspaceMeta[g.workspaceId] : undefined
+      const accent = wm !== undefined && typeof wm.color === 'string' ? wm.color : autoColor(g.label)
+      const tint = { color: 'color-mix(in srgb, ' + accent + ' 75%, var(--dsw-alias-label-secondary))' }
       return h('div', { key: g.key },
         h('div', {
           className: 'wsg-row' + (active ? ' wsg-active' : '') + (menuOpen ? ' wsg-open' : '') + (api.dragWid === g.workspaceId || (api.dragSid !== undefined && g.nodes.some((n) => n.id === api.dragSid)) ? ' wsg-dragging' : ''),
@@ -561,8 +631,8 @@ return {
           title: g.cwd !== undefined ? g.cwd : undefined,
         },
           h('span', { className: 'wsg-glyph' }, icoChevron(expanded)),
-          h('span', { className: 'wsg-glyph' }, icoFolder(15)),
-          h('span', { className: 'wsg-name' }, g.label),
+          h('span', { className: 'wsg-glyph', style: tint }, icoFolder(15)),
+          h('span', { className: 'wsg-name', style: tint }, g.label),
           h('span', { className: 'wsg-acts' },
             g.workspaceId !== undefined ? h(Menu, { label: t('actions.workspace.aria', { name: g.label }), onOpenChange: setMenuOpen, items: menuItems }) : null,
             g.workspaceId !== undefined ? h('button', {
@@ -591,15 +661,19 @@ return {
       // dragged workspace folder (the pointer drag hit-tests [data-meta]).
       const over = api.overMeta === mg.id
       const dragging = api.dragWid !== undefined || api.dragSid !== undefined
-      const accent = mg.color !== undefined ? mg.color : 'var(--dsw-alias-brand-primary)'
-      const tint = mg.color !== undefined ? { color: mg.color } : undefined
+      // Effective colour: explicit colour wins; otherwise a stable auto
+      // colour derived from the name (render-time only, never persisted).
+      const accent = effectiveColor(mg)
+      const tint = { color: accent }
       return h('div', {
         key: mg.id, style: { marginTop: 6, '--wsg-accent': accent }, 'data-meta': mg.id,
         className: over ? 'wsg-drop' : (dragging ? 'wsg-drop-hint' : undefined),
       },
         h('div', {
           className: 'wsg-row' + (!collapsed && contains ? ' wsg-active' : '') + (menuOpen ? ' wsg-open' : '') + (over ? ' wsg-over' : ''),
-          style: { paddingLeft: 2 }, role: 'treeitem', 'aria-expanded': !collapsed,
+          // 3px left colour bar in the folder's effective colour (explicit
+          // or auto); visible in both collapsed and expanded states.
+          style: { paddingLeft: 2, borderLeft: '3px solid ' + accent }, role: 'treeitem', 'aria-expanded': !collapsed,
           onClick: () => api.toggleMeta(mg.id), title: mg.name,
         },
           h('span', { className: 'wsg-glyph' }, icoChevron(!collapsed)),
@@ -682,6 +756,7 @@ return {
       const [remote, setRemote] = useState({ q: '', status: 'idle', items: [], hasMore: false })
       const [nameModal, setNameModal] = useState(null)
       const [confirmModal, setConfirmModal] = useState(null)
+      const [colourModal, setColourModal] = useState(null)
       const [pathModal, setPathModal] = useState(null)
       const [showAllMap, setShowAllMap] = useState({})
       // Pointer drag state. Native HTML5 drag-and-drop proved unreliable in
@@ -820,16 +895,20 @@ return {
         t, now, current, currentGroupKey, doc, assigned, showAll: showAllMap,
         dragWid: dragWid, setDragWid: setDragWid, dragSid: dragSid, setDragSid: setDragSid, overMeta: overMeta, overList: overList, suppressRef: suppressRef,
         beginDrag: (kind, id, label, e) => { const h2 = dragHandlersRef.current; if (h2 !== null) h2.begin(kind, id, label, e) },
-        openSession: (sid) => { sessions.open(sid) },
+        openSession: (sid) => { try { const nav = ctx.get('uiWorkspace'); if (nav && typeof nav.openSession === 'function') return nav.openSession(sid) } catch (e) {} if (typeof sessions.open === 'function') sessions.open(sid) },
         newSession: (key, wid) => { update((prev) => (prev.expanded[key] === true ? prev : Object.assign({}, prev, { expanded: Object.assign({}, prev.expanded, { [key]: true }) }))); startSessionIn(wid) },
         addWorkspaceInto: (gid2, name) => openNewWorkspace(gid2, name),
         toggleGroup: (key) => update((prev) => Object.assign({}, prev, { expanded: Object.assign({}, prev.expanded, { [key]: prev.expanded[key] !== true }) })),
         toggleMeta: (gid2) => update((prev) => Object.assign({}, prev, { metaCollapsed: Object.assign({}, prev.metaCollapsed, { [gid2]: prev.metaCollapsed[gid2] !== true }) })),
         setShowAll: (key, v) => setShowAllMap((prev) => Object.assign({}, prev, { [key]: v })),
         renameSession: (sid, cur) => setNameModal({ kind: 'renameSession', id: sid, initial: cur, title: t('rename.session.title') }),
-        forkSession: (sid) => { Promise.resolve(sessions.fork({ sessionId: sid, increaseTitle: true })).then((cid) => sessions.open(cid), () => {}) },
+        forkSession: (sid) => { if (typeof sessions.fork !== 'function') { console.warn('[metafolder] sessions.fork 在此 dsh 版本不可用'); try { const nav = ctx.get('uiWorkspace'); nav && typeof nav.forkSession === 'function' && nav.forkSession(sid) } catch (e) {} return } Promise.resolve(sessions.fork({ sessionId: sid, increaseTitle: true })).then((cid) => openReal(cid), () => {}) },
         archiveSession: (sid) => { Promise.resolve(workspaces.archiveSession(sid)).catch((r) => console.error('archive failed', r)) },
         renameWorkspace: (wid, cur) => setNameModal({ kind: 'renameWorkspace', id: wid, initial: cur, title: t('rename.workspace.title') }),
+        changeWorkspaceColour: (wid) => {
+          const wm = doc.workspaceMeta !== undefined ? doc.workspaceMeta[wid] : undefined
+          setColourModal({ id: wid, color: wm !== undefined ? wm.color : undefined })
+        },
         deleteWorkspace: (wid, label) => setConfirmModal({
           title: t('delete.workspace'), desc: t('delete.desc', { name: label }), confirmLabel: t('delete.workspace'), danger: true,
           run: () => Promise.resolve(workspaces.delete(wid)),
@@ -1034,6 +1113,21 @@ return {
               update((prev) => Object.assign({}, prev, { groups: prev.groups.concat([{ id, name, color }]) }))
               setNameModal(null)
               return Promise.resolve()
+            },
+          })
+        }
+        if (colourModal !== null) {
+          return h(ColourModal, {
+            key: 'cw' + colourModal.id, t, title: tm('workspaceColour'), confirmLabel: tm('apply'),
+            color: colourModal.color,
+            onClose: () => setColourModal(null),
+            onConfirm: (color) => {
+              update((prev) => {
+                const wm = Object.assign({}, prev.workspaceMeta)
+                if (color === undefined) delete wm[colourModal.id]; else wm[colourModal.id] = { color }
+                return Object.assign({}, prev, { workspaceMeta: wm })
+              })
+              setColourModal(null)
             },
           })
         }
