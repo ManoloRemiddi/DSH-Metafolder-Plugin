@@ -19,6 +19,12 @@ but durable Host storage and cross-device sync are not implemented:
 - **Meta-folders** over the real workspace rows, with per-folder session counts.
 - **Drag and drop**: drag a workspace or session row onto a meta folder to file it;
   drop it on the list background to take it out again.
+- **Drag sessions into the order you work through them**: grab a session row
+  and drop it above or below another one in the same group; a thin line shows
+  where it will land, and `Esc` cancels. The order persists per group and
+  coexists with pinning — pinned rows stay on top, the rest follow your order.
+  Moving a session to a *different* group keeps using the drop-onto-folder
+  gesture above.
 - **Local assignments**: groups and assignments survive page reloads in the same
   browser. Clearing browser storage removes them. The optional Host service uses
   memory only; it is not durable storage or cross-device sync.
