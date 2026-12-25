@@ -8,6 +8,11 @@ All notable changes to this plugin. The format follows
 
 ### Added
 
+- Durable Host-side persistence: the meta-folder document is stored through the
+  DSH storage domain (`~/.dsh/storages/metafolder.json` with the default json
+  backend) and served to the browser on an owner-authenticated route. The
+  localStorage document is migrated once; without the Host half the plugin
+  keeps working from localStorage as before.
 - Auto colour assignment for meta folders without an explicit colour, plus a
   left colour bar on meta-folder rows; workspace rows get an auto colour tint
   on their icon and name (no colour bar), keeping the visual hierarchy clear.

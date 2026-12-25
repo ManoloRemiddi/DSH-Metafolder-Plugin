@@ -4,8 +4,8 @@ Visual **meta-folders** for the DeepSeek Harness sidebar.
 
 Nest real workspace folders and individual sessions under named, collapsible groups — for example every
 Resonant OS project under one "Resonant OS" meta folder. The safe organization layer changes how
-sessions and workspace folders are visualised and persists in this browser’s localStorage. An optional Host integration exists,
-but durable Host storage and cross-device sync are not implemented:
+sessions and workspace folders are visualised and persists durably on the Host (`~/.dsh/storages/metafolder.json`),
+with a localStorage copy as the fallback for compositions without the Host half:
 
 - workspace paths, permissions, and session working directories are untouched;
 - workspace and session grouping is metadata-only;
@@ -72,7 +72,7 @@ One package, two halves:
 
 | file | role |
 | --- | --- |
-| `lib/index.js` | host half — optional in-memory service; mounting it enables the client-module scan |
+| `lib/index.js` | host half — stores the document through the DSH storage domain (`metafolder`, json backend → `~/.dsh/storages/metafolder.json`) and serves it to the browser on an owner-authenticated route; needs `storageDomain` and `webServer`, both present in the `web` composition |
 | `lib/client.js` | browser half — shadows the `sidebar.workspaces` seat and renders the meta-folder browser |
 | `client.js` | **source of truth** (dynamic-Cordis form, also usable with the `cordis_define` runtime tool) |
 
@@ -118,8 +118,27 @@ dsh plugin --profile web remove dsh-metafolder-plugin
 ```
 
 For the older manual installation, remove only its `metafolder-plugin` insert
-row and its package symlink. Restart DSH and reload the page. Groups stay under
-`dsh.wsmeta.v1` in localStorage; uninstalling does not move workspace files.
+row and its package symlink. Restart DSH and reload the page. The document stays in
+`~/.dsh/storages/metafolder.json` (plus the `dsh.wsmeta.v1` localStorage cache);
+uninstalling does not move workspace files.
+
+### Where the document lives
+
+- The Host half opens storage domain `metafolder` (version 1). With the default
+  json backend this is `~/.dsh/storages/metafolder.json`, record
+  `tables.doc.current`, written atomically on every change.
+- The browser half loads the Host copy first. If the Host has nothing stored
+  yet, the existing localStorage document is migrated there once. If the Host
+  route does not answer (older DSH, a composition without `storageDomain` /
+  `webServer`, a storage failure), the plugin keeps working from localStorage
+  exactly as before, and retries the Host on the next page load.
+- The Host copy is authoritative: opening the page in another browser profile
+  shows the same groups. The Host only checks that the record is one JSON
+  object with a `groups` array; field-level validation lives in the browser
+  half. A record that fails that check is never overwritten — fix or remove
+  the file by hand and the plugin keeps running from localStorage meanwhile.
+- Shared over Syncthing or a backup: copy `~/.dsh/storages/metafolder.json`.
+  There is no multi-writer merge; the last write wins, as with localStorage.
 
 ## Support and related plugins
 
