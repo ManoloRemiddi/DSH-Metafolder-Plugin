@@ -306,7 +306,7 @@ return {
       '.wsg-searchbox{flex:1;display:flex;align-items:center;gap:4px;background:var(--dsw-alias-bg-layer-1);border-radius:6px;padding:0 6px;height:26px;min-width:0;}',
       '.wsg-searchbox input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--dsw-alias-label-primary);font-size:13px;}',
       '.wsg-scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:90;display:flex;align-items:center;justify-content:center;}',
-      '.wsg-modal{width:min(380px,92vw);background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:16px;box-shadow:0 16px 48px rgba(0,0,0,.3);}',
+      '.wsg-modal{width:min(440px,94vw);background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:16px;box-shadow:0 16px 48px rgba(0,0,0,.3);}',
       '.wsg-mtitle{font-size:14px;font-weight:600;}',
       '.wsg-mdesc{margin-top:8px;font-size:12px;color:var(--dsw-alias-label-secondary);}',
       '.wsg-input{width:100%;box-sizing:border-box;margin-top:12px;padding:6px 8px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;outline:none;}',
@@ -323,7 +323,7 @@ return {
       // Emoji picker cells: roomy squares so the glyph is never clipped.
       // White cells + explicit emoji font stack: the host UI font has no emoji
       // fallback and painted blank boxes on a dark background.
-      '.wsg-emoji-btn{width:30px;height:30px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:#fff;color:#000;padding:0;font-size:20px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;}',
+      '.wsg-emoji-btn{width:28px;height:28px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:#fff;color:#000;padding:0;font-size:18px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;}',
       '.wsg-emoji-btn:hover{background:#f1f1f1;}',
       '.wsg-emoji-btn-on{border-color:var(--dsw-alias-label-primary);outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px;}',
       '.wsg-emoji-btn-none{color:#666;font-size:15px;font-family:inherit;}',
