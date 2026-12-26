@@ -53,7 +53,19 @@ return {
     }
     // The 16 emoji markers a session can carry; anything else read back from
     // storage is dropped, so arbitrary strings never reach the UI.
-    const EMOJI_PALETTE = ['📌', '🔴', '🟠', '🟢', '🔵', '🟣', '⭐', '🔥', '⚠️', '✅', '🎯', '💡', '🧪', '📝', '🚀', '🧩']
+    // Curated emoji markers, grouped by category for the picker. The flat
+    // EMOJI_PALETTE stays the read-back whitelist: readDoc() drops anything
+    // else from storage, so documents written by other versions keep
+    // validating. Keep every emoji a single grapheme (no ZWJ sequences).
+    const EMOJI_GROUPS = [
+      { emojis: ['📌','⭐','🔥','⚠️','✅','❌','🎯','💡','⏳','🚀'] },
+      { emojis: ['🔴','🟠','🟢','🔵','🟣','⚪','🟤','🟡','⚫','⭕'] },
+      { emojis: ['📝','📊','📁','🧪','🔬','💼','🔧','🗂️','🖥️','💰'] },
+      { emojis: ['📚','🎓','✏️','🧠','🔍','📖','🏫','🧮','🌐','🗺️'] },
+      { emojis: ['🏠','🌱','☕','🎵','🏃','🐱','🌸','🍀','🎨','🎸'] },
+      { emojis: ['💬','📧','📞','🤝','👥','📢','💌','🫡','🙏','👀'] },
+    ]
+    const EMOJI_PALETTE = EMOJI_GROUPS.flatMap((g) => g.emojis).filter((e, i, a) => a.indexOf(e) === i)
 
     // ---------- own labels (the `workspace` ns stays the shipped one) ----------
     const DICT = {
@@ -70,6 +82,7 @@ return {
         colorLabel: 'Colour', colorAria: 'Use colour {color}', colorDefault: 'Theme colour', colorCustom: 'Custom colour',
         changeColour: 'Change colour', colourAuto: 'Auto (by name)', workspaceColour: 'Workspace colour',
         sessionColour: 'Session colour', pin: 'Pin', unpin: 'Unpin', emojiMarker: 'Emoji marker', emojiNone: 'None',
+        emojiCat1: 'Status', emojiCat2: 'Dots', emojiCat3: 'Work', emojiCat4: 'Study', emojiCat5: 'Life', emojiCat6: 'Talk',
         dragReorder: 'Drag to reorder',
         apply: 'Apply',
         newWorkspaceHere: 'New workspace in this meta folder',
@@ -96,6 +109,7 @@ return {
         colorLabel: '颜色', colorAria: '使用颜色 {color}', colorDefault: '主题色', colorCustom: '自定义颜色',
         changeColour: '更改颜色', colourAuto: '自动（按名称）', workspaceColour: '工作区颜色',
         sessionColour: '会话颜色', pin: '置顶', unpin: '取消置顶', emojiMarker: 'emoji 标记', emojiNone: '无',
+        emojiCat1: '状态', emojiCat2: '色点', emojiCat3: '工作', emojiCat4: '学习', emojiCat5: '生活', emojiCat6: '沟通',
         dragReorder: '拖拽排序',
         apply: '应用',
         newWorkspaceHere: '在此分组中新建工作区',
@@ -313,6 +327,8 @@ return {
       '.wsg-emoji-btn:hover{background:#f1f1f1;}',
       '.wsg-emoji-btn-on{border-color:var(--dsw-alias-label-primary);outline:2px solid var(--dsw-alias-label-primary);outline-offset:1px;}',
       '.wsg-emoji-btn-none{color:#666;font-size:15px;font-family:inherit;}',
+      '.wsg-emoji-cat{font-size:10px;color:var(--dsw-alias-label-tertiary);margin:6px 0 2px;text-align:left;}',
+      '.wsg-emoji-rows{flex-direction:column;align-items:stretch;gap:0;}',
       '.wsg-colorinput{width:28px;height:22px;padding:0;border:1px solid var(--dsw-alias-border-l2);border-radius:6px;background:transparent;cursor:pointer;}',
       '.wsg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px;}',
       '.wsg-obtn,.wsg-pbtn{border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;border:1px solid var(--dsw-alias-border-l1);background:transparent;color:var(--dsw-alias-label-primary);}',
@@ -596,12 +612,15 @@ return {
         open: true, t: props.t, title: props.title, confirmLabel: props.confirmLabel,
         onClose: props.onClose, onConfirm: () => props.onConfirm(emoji),
       },
-        h('div', { className: 'wsg-colors', role: 'group', 'aria-label': tm('emojiMarker') },
-          EMOJI_PALETTE.map((e) => h('button', {
-            key: e, type: 'button', className: 'wsg-emoji-btn' + (emoji === e ? ' wsg-emoji-btn-on' : ''),
-            title: e, 'aria-label': e, 'aria-pressed': emoji === e ? 'true' : 'false',
-            onClick: () => setEmoji(e),
-          }, e)),
+        h('div', { className: 'wsg-colors wsg-emoji-rows', role: 'group', 'aria-label': tm('emojiMarker') },
+          EMOJI_GROUPS.map((g, gi) => h('div', { key: 'g' + gi },
+            h('div', { className: 'wsg-emoji-cat' }, tm('emojiCat' + (gi + 1))),
+            h('div', { className: 'wsg-colors' },
+              g.emojis.map((e) => h('button', {
+                key: e, type: 'button', className: 'wsg-emoji-btn' + (emoji === e ? ' wsg-emoji-btn-on' : ''),
+                title: e, 'aria-label': e, 'aria-pressed': emoji === e ? 'true' : 'false',
+                onClick: () => setEmoji(e),
+              }, e))))),
           h('button', {
             type: 'button', className: 'wsg-emoji-btn wsg-emoji-btn-none' + (emoji === undefined ? ' wsg-emoji-btn-on' : ''),
             title: tm('emojiNone'), 'aria-label': tm('emojiNone'),
