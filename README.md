@@ -4,8 +4,8 @@ Visual **meta-folders** for the DeepSeek Harness sidebar.
 
 Nest real workspace folders and individual sessions under named, collapsible groups — for example every
 Resonant OS project under one "Resonant OS" meta folder. The safe organization layer changes how
-sessions and workspace folders are visualised and persists in this browser’s localStorage. An optional Host integration exists,
-but durable Host storage and cross-device sync are not implemented:
+sessions and workspace folders are visualised and persists durably on the Host (`~/.dsh/storages/metafolder.json`),
+with a localStorage copy as the fallback for compositions without the Host half:
 
 - workspace paths, permissions, and session working directories are untouched;
 - workspace and session grouping is metadata-only;
@@ -19,6 +19,12 @@ but durable Host storage and cross-device sync are not implemented:
 - **Meta-folders** over the real workspace rows, with per-folder session counts.
 - **Drag and drop**: drag a workspace or session row onto a meta folder to file it;
   drop it on the list background to take it out again.
+- **Drag sessions into the order you work through them**: grab a session row
+  and drop it above or below another one in the same group; a thin line shows
+  where it will land, and `Esc` cancels. The order persists per group and
+  coexists with pinning — pinned rows stay on top, the rest follow your order.
+  Moving a session to a *different* group keeps using the drop-onto-folder
+  gesture above.
 - **Local assignments**: groups and assignments survive page reloads in the same
   browser. Clearing browser storage removes them. The optional Host service uses
   memory only; it is not durable storage or cross-device sync.
@@ -26,10 +32,20 @@ but durable Host storage and cross-device sync are not implemented:
   DSH provides a workspace/session migration API or a dedicated atomic Host capability.
 - **Row menu**: `→ <meta folder>` to file, `Remove from meta folder` to unfile,
   plus rename / move up / move down, and delete workspace.
-- **Per-folder colour**: pick it when you create the folder — an eight-swatch
-  palette, the theme colour, or a custom colour — and change it any time from
-  *Rename meta folder*. The colour tints the folder glyph, its label, and the
-  drop-target outline.
+- **Two-level colour, automatic by default**: once you have more than a handful
+  of folders every row looks the same. Meta folders now get a stable colour
+  derived from their name (no two folders share a shade by accident) and a 3px
+  left colour bar; workspace rows are tinted from their label with **no** bar,
+  so the two levels read differently at a glance. Pick a colour when you create
+  a folder — eight swatches, the theme colour, or a custom value — and change it
+  any time from *Rename meta folder*; change a workspace row's colour from its
+  own menu, or pick *Auto (by name)* to go back to the derived colour.
+- **Session markers**: with dozens of sessions per workspace there is no way to
+  spot the ones you keep coming back to. From the session row menu, give a
+  session a **colour dot**, **pin it to the top of its group**, or tag it with
+  one of a fixed 16-emoji palette (📌 🔴 🟠 🟢 🔵 🟣 ⭐ 🔥 ⚠️ ✅ 🎯 💡 🧪 📝 🚀 🧩).
+  Pinned sessions sort first everywhere a session list is shown, including
+  search results; everything else keeps its usual order.
 - **View options** (the shipped menu, preserved): group by **Workspace** /
   **Flat**, order by **Manual** / **Updated**. Manual order honours the order
   already stored by the shipped browser (`dsh.workspace.view.v5`).
@@ -43,7 +59,9 @@ an addition to the toolbar, not a replacement.
 
 ## Requirements
 
-- DeepSeek Harness `>= 0.1.5-rc.1` on the `web` profile.
+- DeepSeek Harness `>= 0.1.5-rc.1` on the `web` profile. Sessions open through
+  `uiWorkspace.openSession` on DSH 0.2.2 and newer; older releases use the
+  `sessions.open` fallback.
 - The shipped `@deepseek-ai/dsh-client-ui-sidebar` and
   `@deepseek-ai/dsh-client-ui-workspace` client packages (the seat it shadows).
 - Node `^22.19.0 || >=24.0.0` to build the browser half.
@@ -54,7 +72,7 @@ One package, two halves:
 
 | file | role |
 | --- | --- |
-| `lib/index.js` | host half — optional in-memory service; mounting it enables the client-module scan |
+| `lib/index.js` | host half — stores the document through the DSH storage domain (`metafolder`, json backend → `~/.dsh/storages/metafolder.json`) and serves it to the browser on an owner-authenticated route; needs `storageDomain` and `webServer`, both present in the `web` composition |
 | `lib/client.js` | browser half — shadows the `sidebar.workspaces` seat and renders the meta-folder browser |
 | `client.js` | **source of truth** (dynamic-Cordis form, also usable with the `cordis_define` runtime tool) |
 
@@ -100,8 +118,27 @@ dsh plugin --profile web remove dsh-metafolder-plugin
 ```
 
 For the older manual installation, remove only its `metafolder-plugin` insert
-row and its package symlink. Restart DSH and reload the page. Groups stay under
-`dsh.wsmeta.v1` in localStorage; uninstalling does not move workspace files.
+row and its package symlink. Restart DSH and reload the page. The document stays in
+`~/.dsh/storages/metafolder.json` (plus the `dsh.wsmeta.v1` localStorage cache);
+uninstalling does not move workspace files.
+
+### Where the document lives
+
+- The Host half opens storage domain `metafolder` (version 1). With the default
+  json backend this is `~/.dsh/storages/metafolder.json`, record
+  `tables.doc.current`, written atomically on every change.
+- The browser half loads the Host copy first. If the Host has nothing stored
+  yet, the existing localStorage document is migrated there once. If the Host
+  route does not answer (older DSH, a composition without `storageDomain` /
+  `webServer`, a storage failure), the plugin keeps working from localStorage
+  exactly as before, and retries the Host on the next page load.
+- The Host copy is authoritative: opening the page in another browser profile
+  shows the same groups. The Host only checks that the record is one JSON
+  object with a `groups` array; field-level validation lives in the browser
+  half. A record that fails that check is never overwritten — fix or remove
+  the file by hand and the plugin keeps running from localStorage meanwhile.
+- Shared over Syncthing or a backup: copy `~/.dsh/storages/metafolder.json`.
+  There is no multi-writer merge; the last write wins, as with localStorage.
 
 ## Support and related plugins
 
@@ -118,6 +155,9 @@ Browse the [DeepSeek Harness Plugins collection](https://github.com/ManoloRemidd
 - `@deepseek-ai/dsh-client-ui-sidebar` — owner share `{ wide, expandSidebar }`.
 - `@deepseek-ai/dsh-api-workspace-controller` / `dsh-api-session-controller` —
   workspace and session service methods and snapshot shapes.
+- DSH 0.2.2 (`web` profile) — `sessions.open` is gone there; session rows open via
+  `uiWorkspace.openSession`, verified by clicking history sessions and the
+  new-session button after install.
 - DSH physical move boundary: the remaining work for true physical moves requires an
   upstream DSH workspace/session migration API or a dedicated Host capability that atomically
   updates the filesystem, workspace registry, and session metadata.

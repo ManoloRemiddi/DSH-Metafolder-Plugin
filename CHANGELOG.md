@@ -4,6 +4,30 @@ All notable changes to this plugin. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Durable Host-side persistence: the meta-folder document is stored through the
+  DSH storage domain (`~/.dsh/storages/metafolder.json` with the default json
+  backend) and served to the browser on an owner-authenticated route. The
+  localStorage document is migrated once; without the Host half the plugin
+  keeps working from localStorage as before.
+- Auto colour assignment for meta folders without an explicit colour, plus a
+  left colour bar on meta-folder rows; workspace rows get an auto colour tint
+  on their icon and name (no colour bar), keeping the visual hierarchy clear.
+- Per-workspace colour override from the workspace row menu, with an
+  auto-by-name default.
+- Session colour dot, pin-to-top and emoji marker (16-emoji palette) from the
+  session row menu.
+- Drag-and-drop session reordering within a group; pinned sessions stay on
+  top.
+
+### Fixed
+
+- Session rows did not open on DSH 0.2.2 (the `sessions.open` capability was
+  removed); they now route through `uiWorkspace.openSession` with a fallback.
+
 ## [1.2.1] — 2026-09-13
 
 - Include the locally used directory browser: navigate folders, show hidden
